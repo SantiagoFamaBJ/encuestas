@@ -4,12 +4,6 @@ import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 
-const COURSES = [
-  'Sifontes | 6-8 de mayo',
-  'Sinconegui y Bidevich | 14-15 de mayo',
-  'Acosta | 11-12 de junio',
-]
-
 export default function SurveyPage() {
   const [course, setCourse] = useState('')
   const [answers, setAnswers] = useState({})
@@ -18,14 +12,13 @@ export default function SurveyPage() {
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [questions, setQuestions] = useState([])
+  const [cursos, setCursos] = useState([])
 
   useEffect(() => {
-    supabase
-      .from('preguntas')
-      .select('*')
-      .eq('activa', true)
-      .order('orden')
+    supabase.from('preguntas').select('*').eq('activa', true).order('orden')
       .then(({ data }) => { if (data) setQuestions(data) })
+    supabase.from('cursos').select('*').eq('activo', true).order('orden')
+      .then(({ data }) => { if (data) setCursos(data) })
   }, [])
 
   const sections = questions.reduce((acc, q) => {
@@ -35,6 +28,10 @@ export default function SurveyPage() {
   }, {})
 
   const setAnswer = (id, val) => setAnswers(prev => ({ ...prev, [id]: val }))
+
+  const answeredCount = questions.filter(q => answers[q.id]).length
+  const totalCount = questions.length
+  const progress = totalCount ? Math.round((answeredCount / totalCount) * 100) : 0
 
   const handleSubmit = async () => {
     if (!course) { setError('Por favor seleccioná tu curso.'); return }
@@ -80,24 +77,36 @@ export default function SurveyPage() {
   // ===== SURVEY =====
   return (
     <div className="survey-wrap">
+
+      {/* Header integrado */}
       <div className="survey-header">
         <div className="logo-wrap">
           <Image src="/logo.png" alt="Dental Medrano Training" width={280} height={80} style={{ objectFit: 'contain' }} priority />
         </div>
         <h1 className="survey-title">Encuesta de Satisfacción</h1>
-        <div className="anon-badge">
-          🔒 Tus respuestas son anónimas y nos ayudan a mejorar
-        </div>
+        <p className="survey-anon">🔒 Tus respuestas son anónimas y nos ayudan a mejorar</p>
       </div>
 
+      {/* Progreso */}
+      {totalCount > 0 && (
+        <div className="progress-wrap">
+          <div className="progress-bar-bg">
+            <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
+          </div>
+          <span className="progress-text">{answeredCount} de {totalCount} preguntas respondidas</span>
+        </div>
+      )}
+
+      {/* Curso */}
       <div className="course-card">
         <label className="field-label">¿A qué curso asististe?</label>
         <select className="course-select" value={course} onChange={e => setCourse(e.target.value)}>
           <option value="">— Seleccioná tu curso —</option>
-          {COURSES.map(c => <option key={c} value={c}>{c}</option>)}
+          {cursos.map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
         </select>
       </div>
 
+      {/* Preguntas */}
       {Object.entries(sections).map(([seccion, qs]) => (
         <div key={seccion}>
           <div className="section-label">{seccion}</div>
@@ -111,7 +120,7 @@ export default function SurveyPage() {
                 <span>{q.etiqueta_max || 'Muy satisfecho'}</span>
               </div>
               <div className="scale-row">
-                {[1,2,3,4,5,6,7,8,9,10].map(v => (
+                {[1,2,3,4,5].map(v => (
                   <div
                     key={v}
                     className={`scale-btn ${answers[q.id] === v ? 'selected' : ''}`}
@@ -124,6 +133,7 @@ export default function SurveyPage() {
         </div>
       ))}
 
+      {/* Comentarios */}
       <div className="textarea-block">
         <p className="textarea-label">
           💬 Sugerencias y comentarios <span className="optional">(opcional)</span>
