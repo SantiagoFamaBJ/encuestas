@@ -333,6 +333,7 @@ body {
 .q-body { flex: 1; }
 .q-seccion { font-size: 11px; color: #aaa; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.8px; }
 .q-texto { font-size: 14px; color: #222; line-height: 1.4; }
+.q-etiquetas { font-size: 11px; color: #aaa; margin-top: 4px; }
 .q-actions { display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
 .q-btn { padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1.5px solid; }
 .q-btn-edit { border-color: #e85c0d; color: #e85c0d; background: #fff; }

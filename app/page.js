@@ -106,6 +106,10 @@ export default function SurveyPage() {
               <p className="question-text">
                 <span className="q-num">{q.orden}. </span>{q.texto}
               </p>
+              <div className="scale-hint">
+                <span>{q.etiqueta_min || 'Poco satisfecho'}</span>
+                <span>{q.etiqueta_max || 'Muy satisfecho'}</span>
+              </div>
               <div className="scale-row">
                 {[1,2,3,4,5,6,7,8,9,10].map(v => (
                   <div

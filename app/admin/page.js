@@ -12,19 +12,23 @@ const QUESTION_SECTIONS = [
   'Experiencia General',
 ]
 
+const COURSES = [
+  'Sifontes | 6-8 de mayo',
+  'Sinconegui y Bidevich | 14-15 de mayo',
+  'Acosta | 11-12 de junio',
+]
+
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false)
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState(false)
   const [tab, setTab] = useState('respuestas')
 
-  // Respuestas state
   const [data, setData] = useState([])
   const [filterCourse, setFilterCourse] = useState('')
   const [filterSort, setFilterSort] = useState('newest')
   const [loadingData, setLoadingData] = useState(false)
 
-  // Preguntas state
   const [preguntas, setPreguntas] = useState([])
   const [loadingQ, setLoadingQ] = useState(false)
   const [showForm, setShowForm] = useState(false)
@@ -32,12 +36,8 @@ export default function AdminPage() {
   const [formSeccion, setFormSeccion] = useState(QUESTION_SECTIONS[0])
   const [formTexto, setFormTexto] = useState('')
   const [formOrden, setFormOrden] = useState('')
-
-  const COURSES = [
-    'Sifontes | 6-8 de mayo',
-    'Sinconegui y Bidevich | 14-15 de mayo',
-    'Acosta | 11-12 de junio',
-  ]
+  const [formMin, setFormMin] = useState('Poco satisfecho')
+  const [formMax, setFormMax] = useState('Muy satisfecho')
 
   const handleLogin = () => {
     if (password === 'dm2025') {
@@ -48,7 +48,6 @@ export default function AdminPage() {
     }
   }
 
-  // Fetch respuestas
   const fetchData = async () => {
     setLoadingData(true)
     let query = supabase.from('respuestas').select('*')
@@ -59,7 +58,6 @@ export default function AdminPage() {
     setLoadingData(false)
   }
 
-  // Fetch preguntas
   const fetchPreguntas = async () => {
     setLoadingQ(true)
     const { data: rows } = await supabase.from('preguntas').select('*').order('orden')
@@ -68,13 +66,9 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    if (authed) {
-      fetchData()
-      fetchPreguntas()
-    }
+    if (authed) { fetchData(); fetchPreguntas() }
   }, [authed, filterCourse, filterSort])
 
-  // CSV export
   const exportCSV = () => {
     if (!data.length) return
     const maxCols = Math.max(...data.map(r => r.respuestas.length))
@@ -98,12 +92,13 @@ export default function AdminPage() {
     fetchData()
   }
 
-  // Questions CRUD
   const openAddForm = () => {
     setEditingQ(null)
     setFormSeccion(QUESTION_SECTIONS[0])
     setFormTexto('')
     setFormOrden(String((preguntas.length || 0) + 1))
+    setFormMin('Poco satisfecho')
+    setFormMax('Muy satisfecho')
     setShowForm(true)
   }
 
@@ -112,24 +107,24 @@ export default function AdminPage() {
     setFormSeccion(q.seccion)
     setFormTexto(q.texto)
     setFormOrden(String(q.orden))
+    setFormMin(q.etiqueta_min || 'Poco satisfecho')
+    setFormMax(q.etiqueta_max || 'Muy satisfecho')
     setShowForm(true)
   }
 
   const saveQuestion = async () => {
     if (!formTexto.trim()) return
+    const payload = {
+      seccion: formSeccion,
+      texto: formTexto.trim(),
+      orden: parseInt(formOrden) || preguntas.length + 1,
+      etiqueta_min: formMin.trim() || 'Poco satisfecho',
+      etiqueta_max: formMax.trim() || 'Muy satisfecho',
+    }
     if (editingQ) {
-      await supabase.from('preguntas').update({
-        seccion: formSeccion,
-        texto: formTexto.trim(),
-        orden: parseInt(formOrden) || editingQ.orden
-      }).eq('id', editingQ.id)
+      await supabase.from('preguntas').update(payload).eq('id', editingQ.id)
     } else {
-      await supabase.from('preguntas').insert({
-        seccion: formSeccion,
-        texto: formTexto.trim(),
-        orden: parseInt(formOrden) || preguntas.length + 1,
-        activa: true
-      })
+      await supabase.from('preguntas').insert({ ...payload, activa: true })
     }
     setShowForm(false)
     fetchPreguntas()
@@ -169,14 +164,12 @@ export default function AdminPage() {
     )
   }
 
-  // ===== Stats =====
   const overallAvg = data.length
     ? (data.reduce((acc, r) => acc + r.respuestas.reduce((a, b) => a + b, 0) / r.respuestas.length, 0) / data.length).toFixed(1)
     : '—'
 
   return (
     <div className="admin-wrap">
-      {/* Header */}
       <div className="admin-header">
         <div className="admin-header-left">
           <Image src="/logo.png" alt="Dental Medrano Training" width={180} height={50} style={{ objectFit: 'contain' }} />
@@ -193,14 +186,9 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Tabs */}
       <div className="admin-tabs">
-        <button className={`tab-btn ${tab === 'respuestas' ? 'active' : ''}`} onClick={() => setTab('respuestas')}>
-          Respuestas
-        </button>
-        <button className={`tab-btn ${tab === 'preguntas' ? 'active' : ''}`} onClick={() => setTab('preguntas')}>
-          Preguntas
-        </button>
+        <button className={`tab-btn ${tab === 'respuestas' ? 'active' : ''}`} onClick={() => setTab('respuestas')}>Respuestas</button>
+        <button className={`tab-btn ${tab === 'preguntas' ? 'active' : ''}`} onClick={() => setTab('preguntas')}>Preguntas</button>
       </div>
 
       {/* ===== TAB: RESPUESTAS ===== */}
@@ -223,7 +211,6 @@ export default function AdminPage() {
             </select>
           </div>
 
-          {/* Averages */}
           {data.length > 0 && preguntas.length > 0 && (
             <>
               <p className="avg-section-title">Promedios por pregunta</p>
@@ -282,6 +269,11 @@ export default function AdminPage() {
               <div className="q-body">
                 <div className="q-seccion">{q.seccion}</div>
                 <div className="q-texto">{q.texto}</div>
+                <div className="q-etiquetas">
+                  <span>{q.etiqueta_min || 'Poco satisfecho'}</span>
+                  <span> · </span>
+                  <span>{q.etiqueta_max || 'Muy satisfecho'}</span>
+                </div>
               </div>
               <div className="q-actions">
                 <button className="q-btn q-btn-edit" onClick={() => openEditForm(q)}>Editar</button>
@@ -309,6 +301,16 @@ export default function AdminPage() {
               <div className="form-row">
                 <label className="form-label">Texto de la pregunta</label>
                 <textarea className="form-textarea" value={formTexto} onChange={e => setFormTexto(e.target.value)} placeholder="¿Cómo calificarías...?" />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="form-row">
+                  <label className="form-label">Etiqueta izquierda (mínimo)</label>
+                  <input className="form-input" value={formMin} onChange={e => setFormMin(e.target.value)} placeholder="Poco satisfecho" />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">Etiqueta derecha (máximo)</label>
+                  <input className="form-input" value={formMax} onChange={e => setFormMax(e.target.value)} placeholder="Muy satisfecho" />
+                </div>
               </div>
               <div className="form-actions">
                 <button className="btn-save" onClick={saveQuestion}>Guardar</button>
