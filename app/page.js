@@ -76,7 +76,7 @@ export default function SurveyPage() {
 
   // ===== SURVEY =====
   return (
-    <div className="survey-wrap">
+    <div className={`survey-wrap ${totalCount > 0 ? 'with-progress' : ''}`}>
 
       {/* Header integrado */}
       <div className="survey-header">
