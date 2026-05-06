@@ -106,6 +106,7 @@ body {
 .q-num { color: #e85c0d; margin-right: 2px; }
 
 .scale-row { display: flex; gap: 4px; }
+.scale-hint { display: flex; justify-content: space-between; font-size: 11px; color: #999; margin-bottom: 5px; }
 .scale-btn {
   flex: 1;
   display: flex;
