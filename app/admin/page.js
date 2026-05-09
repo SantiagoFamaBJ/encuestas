@@ -18,13 +18,11 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState(false)
   const [tab, setTab] = useState('respuestas')
 
-  // Respuestas
   const [data, setData] = useState([])
   const [filterCourse, setFilterCourse] = useState('')
   const [filterSort, setFilterSort] = useState('newest')
   const [loadingData, setLoadingData] = useState(false)
 
-  // Preguntas
   const [preguntas, setPreguntas] = useState([])
   const [loadingQ, setLoadingQ] = useState(false)
   const [showQForm, setShowQForm] = useState(false)
@@ -35,7 +33,6 @@ export default function AdminPage() {
   const [formMin, setFormMin] = useState('Poco satisfecho')
   const [formMax, setFormMax] = useState('Muy satisfecho')
 
-  // Cursos
   const [cursos, setCursos] = useState([])
   const [loadingC, setLoadingC] = useState(false)
   const [showCForm, setShowCForm] = useState(false)
@@ -43,15 +40,20 @@ export default function AdminPage() {
   const [formCursoNombre, setFormCursoNombre] = useState('')
   const [formCursoOrden, setFormCursoOrden] = useState('')
 
+  const [campos, setCampos] = useState([])
+  const [loadingCampos, setLoadingCampos] = useState(false)
+  const [showCampoForm, setShowCampoForm] = useState(false)
+  const [editingCampo, setEditingCampo] = useState(null)
+  const [formCampoLabel, setFormCampoLabel] = useState('')
+  const [formCampoPlaceholder, setFormCampoPlaceholder] = useState('')
+  const [formCampoOrden, setFormCampoOrden] = useState('')
+  const [formCampoObligatorio, setFormCampoObligatorio] = useState(false)
+
   const adminPassword = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'dm2025'
 
   const handleLogin = () => {
-    if (password === adminPassword) {
-      setAuthed(true)
-      setLoginError(false)
-    } else {
-      setLoginError(true)
-    }
+    if (password === adminPassword) { setAuthed(true); setLoginError(false) }
+    else setLoginError(true)
   }
 
   const fetchData = async () => {
@@ -78,18 +80,26 @@ export default function AdminPage() {
     setLoadingC(false)
   }
 
+  const fetchCampos = async () => {
+    setLoadingCampos(true)
+    const { data: rows } = await supabase.from('campos_texto').select('*').order('orden')
+    setCampos(rows || [])
+    setLoadingCampos(false)
+  }
+
   useEffect(() => {
-    if (authed) { fetchData(); fetchPreguntas(); fetchCursos() }
+    if (authed) { fetchData(); fetchPreguntas(); fetchCursos(); fetchCampos() }
   }, [authed, filterCourse, filterSort])
 
   const exportCSV = () => {
     if (!data.length) return
     const maxCols = Math.max(...data.map(r => r.respuestas.length))
-    const headers = ['Fecha', 'Curso', ...Array.from({ length: maxCols }, (_, i) => `P${i+1}`), 'Comentario']
-    const rows = data.map(r => [
-      new Date(r.created_at).toLocaleString('es-AR'),
-      r.curso, ...r.respuestas, r.comentario || ''
-    ])
+    const campoLabels = campos.map(c => c.label)
+    const headers = ['Fecha', 'Curso', ...Array.from({ length: maxCols }, (_, i) => `P${i+1}`), ...campoLabels]
+    const rows = data.map(r => {
+      const textos = campos.map(c => r.respuestas_texto?.[c.id]?.valor || '')
+      return [new Date(r.created_at).toLocaleString('es-AR'), r.curso, ...r.respuestas, ...textos]
+    })
     const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n')
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -103,15 +113,12 @@ export default function AdminPage() {
     fetchData()
   }
 
-  // Stats
-  const allData = data
-  const overallAvg = allData.length
-    ? (allData.reduce((acc, r) => acc + r.respuestas.reduce((a, b) => a + b, 0) / r.respuestas.length, 0) / allData.length).toFixed(1)
+  const overallAvg = data.length
+    ? (data.reduce((acc, r) => acc + r.respuestas.reduce((a, b) => a + b, 0) / r.respuestas.length, 0) / data.length).toFixed(1)
     : '—'
 
-  // Por curso
   const porCurso = cursos.map(c => {
-    const rows = allData.filter(r => r.curso === c.nombre)
+    const rows = data.filter(r => r.curso === c.nombre)
     const avg = rows.length
       ? (rows.reduce((acc, r) => acc + r.respuestas.reduce((a, b) => a + b, 0) / r.respuestas.length, 0) / rows.length).toFixed(1)
       : '—'
@@ -131,11 +138,7 @@ export default function AdminPage() {
   }
   const saveQuestion = async () => {
     if (!formTexto.trim()) return
-    const payload = {
-      seccion: formSeccion, texto: formTexto.trim(),
-      orden: parseInt(formOrden) || preguntas.length + 1,
-      etiqueta_min: formMin.trim(), etiqueta_max: formMax.trim(),
-    }
+    const payload = { seccion: formSeccion, texto: formTexto.trim(), orden: parseInt(formOrden) || preguntas.length + 1, etiqueta_min: formMin.trim(), etiqueta_max: formMax.trim() }
     if (editingQ) await supabase.from('preguntas').update(payload).eq('id', editingQ.id)
     else await supabase.from('preguntas').insert({ ...payload, activa: true })
     setShowQForm(false); fetchPreguntas()
@@ -154,8 +157,7 @@ export default function AdminPage() {
     setFormCursoOrden(String((cursos.length || 0) + 1)); setShowCForm(true)
   }
   const openEditC = (c) => {
-    setEditingC(c); setFormCursoNombre(c.nombre)
-    setFormCursoOrden(String(c.orden)); setShowCForm(true)
+    setEditingC(c); setFormCursoNombre(c.nombre); setFormCursoOrden(String(c.orden)); setShowCForm(true)
   }
   const saveCurso = async () => {
     if (!formCursoNombre.trim()) return
@@ -170,6 +172,30 @@ export default function AdminPage() {
   }
   const toggleCurso = async (c) => {
     await supabase.from('cursos').update({ activo: !c.activo }).eq('id', c.id); fetchCursos()
+  }
+
+  // Campos texto CRUD
+  const openAddCampo = () => {
+    setEditingCampo(null); setFormCampoLabel(''); setFormCampoPlaceholder('')
+    setFormCampoOrden(String((campos.length || 0) + 1)); setFormCampoObligatorio(false); setShowCampoForm(true)
+  }
+  const openEditCampo = (c) => {
+    setEditingCampo(c); setFormCampoLabel(c.label); setFormCampoPlaceholder(c.placeholder)
+    setFormCampoOrden(String(c.orden)); setFormCampoObligatorio(c.obligatorio); setShowCampoForm(true)
+  }
+  const saveCampo = async () => {
+    if (!formCampoLabel.trim()) return
+    const payload = { label: formCampoLabel.trim(), placeholder: formCampoPlaceholder.trim(), orden: parseInt(formCampoOrden) || campos.length + 1, obligatorio: formCampoObligatorio }
+    if (editingCampo) await supabase.from('campos_texto').update(payload).eq('id', editingCampo.id)
+    else await supabase.from('campos_texto').insert({ ...payload, activo: true })
+    setShowCampoForm(false); fetchCampos()
+  }
+  const deleteCampo = async (id) => {
+    if (!confirm('¿Eliminar este campo?')) return
+    await supabase.from('campos_texto').delete().eq('id', id); fetchCampos()
+  }
+  const toggleCampo = async (c) => {
+    await supabase.from('campos_texto').update({ activo: !c.activo }).eq('id', c.id); fetchCampos()
   }
 
   // ===== LOGIN =====
@@ -211,20 +237,19 @@ export default function AdminPage() {
       <div className="admin-tabs">
         <button className={`tab-btn ${tab === 'respuestas' ? 'active' : ''}`} onClick={() => setTab('respuestas')}>Respuestas</button>
         <button className={`tab-btn ${tab === 'preguntas' ? 'active' : ''}`} onClick={() => setTab('preguntas')}>Preguntas</button>
+        <button className={`tab-btn ${tab === 'campos' ? 'active' : ''}`} onClick={() => setTab('campos')}>Campos texto</button>
         <button className={`tab-btn ${tab === 'cursos' ? 'active' : ''}`} onClick={() => setTab('cursos')}>Cursos</button>
       </div>
 
       {/* ===== RESPUESTAS ===== */}
       {tab === 'respuestas' && (
         <>
-          {/* Stats globales */}
           <div className="stats-grid">
-            <div className="stat-card"><div className="stat-num">{allData.length}</div><div className="stat-label">Total respuestas</div></div>
+            <div className="stat-card"><div className="stat-num">{data.length}</div><div className="stat-label">Total respuestas</div></div>
             <div className="stat-card"><div className="stat-num">{overallAvg}</div><div className="stat-label">Promedio general</div></div>
-            <div className="stat-card"><div className="stat-num">{allData.filter(r => r.comentario).length}</div><div className="stat-label">Con comentarios</div></div>
+            <div className="stat-card"><div className="stat-num">{data.filter(r => Object.values(r.respuestas_texto || {}).some(v => v.valor)).length}</div><div className="stat-label">Con comentarios</div></div>
           </div>
 
-          {/* Por curso */}
           {porCurso.some(c => c.count > 0) && (
             <>
               <p className="avg-section-title">Respuestas por curso</p>
@@ -245,7 +270,6 @@ export default function AdminPage() {
             </>
           )}
 
-          {/* Filtros */}
           <div className="filter-row">
             <select className="filter-select" value={filterCourse} onChange={e => setFilterCourse(e.target.value)}>
               <option value="">Todos los cursos</option>
@@ -257,12 +281,9 @@ export default function AdminPage() {
             </select>
           </div>
 
-          {/* Promedios por pregunta */}
           {data.length > 0 && preguntas.length > 0 && (
             <>
-              <p className="avg-section-title">
-                Promedios por pregunta {filterCourse ? `— ${filterCourse}` : '— todos los cursos'}
-              </p>
+              <p className="avg-section-title">Promedios por pregunta {filterCourse ? `— ${filterCourse}` : '— todos los cursos'}</p>
               <div className="avg-grid">
                 {preguntas.filter(q => q.activa).map((q, i) => {
                   const vals = data.map(r => r.respuestas[i]).filter(v => v !== undefined)
@@ -272,9 +293,7 @@ export default function AdminPage() {
                     <div className="avg-row" key={q.id}>
                       <div className="avg-qnum">{q.orden}</div>
                       <div className="avg-qtext">{q.texto}</div>
-                      <div className="avg-bar-wrap">
-                        <div className="avg-bar" style={{ width: `${(avg / 5 * 100).toFixed(0)}%` }} />
-                      </div>
+                      <div className="avg-bar-wrap"><div className="avg-bar" style={{ width: `${(avg / 5 * 100).toFixed(0)}%` }} /></div>
                       <div className="avg-val">{avg.toFixed(1)}</div>
                     </div>
                   )
@@ -283,7 +302,6 @@ export default function AdminPage() {
             </>
           )}
 
-          {/* Individuales */}
           <p className="resp-title">Respuestas individuales</p>
           {loadingData && <p className="no-data">Cargando...</p>}
           {!loadingData && !data.length && <p className="no-data">No hay respuestas todavía.</p>}
@@ -293,7 +311,14 @@ export default function AdminPage() {
               <div className="response-scores">
                 {r.respuestas.map((v, i) => <span className="score-pill" key={i}>{i+1}. {v}</span>)}
               </div>
-              {r.comentario && <div className="response-comment">"{r.comentario}"</div>}
+              {r.respuestas_texto && Object.values(r.respuestas_texto).map((t, i) => (
+                t.valor ? (
+                  <div key={i} style={{ marginTop: 6 }}>
+                    <div style={{ fontSize: 11, color: '#aaa', marginBottom: 3 }}>{t.label}</div>
+                    <div className="response-comment">"{t.valor}"</div>
+                  </div>
+                ) : null
+              ))}
             </div>
           ))}
         </>
@@ -313,7 +338,7 @@ export default function AdminPage() {
               <div className="q-body">
                 <div className="q-seccion">{q.seccion}</div>
                 <div className="q-texto">{q.texto}</div>
-                <div className="q-etiquetas">{q.etiqueta_min || 'Poco satisfecho'} · {q.etiqueta_max || 'Muy satisfecho'}</div>
+                <div className="q-etiquetas">{q.etiqueta_min} · {q.etiqueta_max}</div>
               </div>
               <div className="q-actions">
                 <button className="q-btn q-btn-edit" onClick={() => openEditQ(q)}>Editar</button>
@@ -358,6 +383,57 @@ export default function AdminPage() {
         </>
       )}
 
+      {/* ===== CAMPOS TEXTO ===== */}
+      {tab === 'campos' && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <p className="resp-title" style={{ margin: 0 }}>Campos de texto libre</p>
+            <button className="btn-outline" onClick={openAddCampo}>+ Nuevo</button>
+          </div>
+          {loadingCampos && <p className="no-data">Cargando...</p>}
+          {campos.map(c => (
+            <div className={`question-item ${!c.activo ? 'inactive' : ''}`} key={c.id}>
+              <div className="q-orden">{c.orden}</div>
+              <div className="q-body">
+                <div className="q-texto">{c.label}</div>
+                <div className="q-etiquetas">{c.placeholder}</div>
+                {c.obligatorio && <div style={{ fontSize: 11, color: '#e85c0d', marginTop: 3 }}>Obligatorio</div>}
+              </div>
+              <div className="q-actions">
+                <button className="q-btn q-btn-edit" onClick={() => openEditCampo(c)}>Editar</button>
+                <button className="q-btn q-btn-toggle" onClick={() => toggleCampo(c)}>{c.activo ? 'Ocultar' : 'Mostrar'}</button>
+                <button className="q-btn q-btn-del" onClick={() => deleteCampo(c.id)}>Eliminar</button>
+              </div>
+            </div>
+          ))}
+          {showCampoForm && (
+            <div className="add-question-form">
+              <h3>{editingCampo ? 'Editar campo' : 'Nuevo campo de texto'}</h3>
+              <div className="form-row">
+                <label className="form-label">Orden</label>
+                <input className="form-input" type="number" value={formCampoOrden} onChange={e => setFormCampoOrden(e.target.value)} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">Label (título visible)</label>
+                <input className="form-input" value={formCampoLabel} onChange={e => setFormCampoLabel(e.target.value)} placeholder="Ej: Sugerencias y comentarios" />
+              </div>
+              <div className="form-row">
+                <label className="form-label">Placeholder (texto de ayuda)</label>
+                <input className="form-input" value={formCampoPlaceholder} onChange={e => setFormCampoPlaceholder(e.target.value)} placeholder="Ej: Contanos qué podríamos mejorar..." />
+              </div>
+              <div className="form-row" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input type="checkbox" id="obligatorio" checked={formCampoObligatorio} onChange={e => setFormCampoObligatorio(e.target.checked)} />
+                <label htmlFor="obligatorio" className="form-label" style={{ margin: 0 }}>Obligatorio</label>
+              </div>
+              <div className="form-actions">
+                <button className="btn-save" onClick={saveCampo}>Guardar</button>
+                <button className="btn-cancel" onClick={() => setShowCampoForm(false)}>Cancelar</button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
       {/* ===== CURSOS ===== */}
       {tab === 'cursos' && (
         <>
@@ -369,9 +445,7 @@ export default function AdminPage() {
           {cursos.map(c => (
             <div className={`question-item ${!c.activo ? 'inactive' : ''}`} key={c.id}>
               <div className="q-orden">{c.orden}</div>
-              <div className="q-body">
-                <div className="q-texto">{c.nombre}</div>
-              </div>
+              <div className="q-body"><div className="q-texto">{c.nombre}</div></div>
               <div className="q-actions">
                 <button className="q-btn q-btn-edit" onClick={() => openEditC(c)}>Editar</button>
                 <button className="q-btn q-btn-toggle" onClick={() => toggleCurso(c)}>{c.activo ? 'Ocultar' : 'Mostrar'}</button>

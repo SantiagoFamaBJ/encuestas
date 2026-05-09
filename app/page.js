@@ -7,18 +7,21 @@ import { supabase } from '@/lib/supabase'
 export default function SurveyPage() {
   const [course, setCourse] = useState('')
   const [answers, setAnswers] = useState({})
-  const [comment, setComment] = useState('')
+  const [textAnswers, setTextAnswers] = useState({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [questions, setQuestions] = useState([])
   const [cursos, setCursos] = useState([])
+  const [campos, setCampos] = useState([])
 
   useEffect(() => {
     supabase.from('preguntas').select('*').eq('activa', true).order('orden')
       .then(({ data }) => { if (data) setQuestions(data) })
     supabase.from('cursos').select('*').eq('activo', true).order('orden')
       .then(({ data }) => { if (data) setCursos(data) })
+    supabase.from('campos_texto').select('*').eq('activo', true).order('orden')
+      .then(({ data }) => { if (data) setCampos(data) })
   }, [])
 
   const sections = questions.reduce((acc, q) => {
@@ -28,6 +31,7 @@ export default function SurveyPage() {
   }, {})
 
   const setAnswer = (id, val) => setAnswers(prev => ({ ...prev, [id]: val }))
+  const setTextAnswer = (id, val) => setTextAnswers(prev => ({ ...prev, [id]: val }))
 
   const answeredCount = questions.filter(q => answers[q.id]).length
   const totalCount = questions.length
@@ -38,12 +42,23 @@ export default function SurveyPage() {
     for (const q of questions) {
       if (!answers[q.id]) { setError('Por favor respondé todas las preguntas.'); return }
     }
+    for (const c of campos) {
+      if (c.obligatorio && !textAnswers[c.id]?.trim()) {
+        setError(`Por favor completá: ${c.label}`); return
+      }
+    }
     setError('')
     setLoading(true)
+
     const respuestas = questions.map(q => answers[q.id])
+    const respuestas_texto = campos.reduce((acc, c) => {
+      acc[c.id] = { label: c.label, valor: textAnswers[c.id] || '' }
+      return acc
+    }, {})
+
     const { error: dbError } = await supabase
       .from('respuestas')
-      .insert({ curso: course, respuestas, comentario: comment || null })
+      .insert({ curso: course, respuestas, respuestas_texto })
     setLoading(false)
     if (dbError) { setError('Hubo un error al enviar. Intentá de nuevo.'); return }
     setSubmitted(true)
@@ -76,79 +91,77 @@ export default function SurveyPage() {
 
   // ===== SURVEY =====
   return (
-    <div className={`survey-wrap ${totalCount > 0 ? 'with-progress' : ''}`}>
-
-      {/* Header integrado */}
-      <div className="survey-header">
-        <div className="logo-wrap">
-          <Image src="/logo.png" alt="Dental Medrano Training" width={280} height={80} style={{ objectFit: 'contain' }} priority />
-        </div>
-        <h1 className="survey-title">Encuesta de Satisfacción</h1>
-        <p className="survey-anon">🔒 Tus respuestas son anónimas y nos ayudan a mejorar</p>
-      </div>
-
-      {/* Progreso */}
+    <>
       {totalCount > 0 && (
         <div className="progress-wrap">
           <div className="progress-bar-bg">
             <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
           </div>
-          <span className="progress-text">{answeredCount} de {totalCount} preguntas respondidas</span>
+          <span className="progress-text">{answeredCount} de {totalCount}</span>
         </div>
       )}
 
-      {/* Curso */}
-      <div className="course-card">
-        <label className="field-label">¿A qué curso asististe?</label>
-        <select className="course-select" value={course} onChange={e => setCourse(e.target.value)}>
-          <option value="">— Seleccioná tu curso —</option>
-          {cursos.map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-        </select>
-      </div>
-
-      {/* Preguntas */}
-      {Object.entries(sections).map(([seccion, qs]) => (
-        <div key={seccion}>
-          <div className="section-label">{seccion}</div>
-          {qs.map((q) => (
-            <div className={`question-block ${answers[q.id] ? 'answered' : ''}`} key={q.id}>
-              <p className="question-text">
-                <span className="q-num">{q.orden}. </span>{q.texto}
-              </p>
-              <div className="scale-hint">
-                <span>{q.etiqueta_min || 'Poco satisfecho'}</span>
-                <span>{q.etiqueta_max || 'Muy satisfecho'}</span>
-              </div>
-              <div className="scale-row">
-                {[1,2,3,4,5].map(v => (
-                  <div
-                    key={v}
-                    className={`scale-btn ${answers[q.id] === v ? 'selected' : ''}`}
-                    onClick={() => setAnswer(q.id, v)}
-                  >{v}</div>
-                ))}
-              </div>
-            </div>
-          ))}
+      <div className={`survey-wrap ${totalCount > 0 ? 'with-progress' : ''}`}>
+        <div className="survey-header">
+          <div className="logo-wrap">
+            <Image src="/logo.png" alt="Dental Medrano Training" width={280} height={80} style={{ objectFit: 'contain' }} priority />
+          </div>
+          <h1 className="survey-title">Encuesta de Satisfacción</h1>
+          <p className="survey-anon">🔒 Tus respuestas son anónimas y nos ayudan a mejorar</p>
         </div>
-      ))}
 
-      {/* Comentarios */}
-      <div className="textarea-block">
-        <p className="textarea-label">
-          💬 Sugerencias y comentarios <span className="optional">(opcional)</span>
-        </p>
-        <textarea
-          placeholder="Contanos qué podríamos mejorar o qué te gustó especialmente..."
-          value={comment}
-          onChange={e => setComment(e.target.value)}
-        />
+        <div className="course-card">
+          <label className="field-label">¿A qué curso asististe?</label>
+          <select className="course-select" value={course} onChange={e => setCourse(e.target.value)}>
+            <option value="">— Seleccioná tu curso —</option>
+            {cursos.map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+          </select>
+        </div>
+
+        {Object.entries(sections).map(([seccion, qs]) => (
+          <div key={seccion}>
+            <div className="section-label">{seccion}</div>
+            {qs.map((q) => (
+              <div className={`question-block ${answers[q.id] ? 'answered' : ''}`} key={q.id}>
+                <p className="question-text">
+                  <span className="q-num">{q.orden}. </span>{q.texto}
+                </p>
+                <div className="scale-hint">
+                  <span>{q.etiqueta_min || 'Poco satisfecho'}</span>
+                  <span>{q.etiqueta_max || 'Muy satisfecho'}</span>
+                </div>
+                <div className="scale-row">
+                  {[1,2,3,4,5].map(v => (
+                    <div
+                      key={v}
+                      className={`scale-btn ${answers[q.id] === v ? 'selected' : ''}`}
+                      onClick={() => setAnswer(q.id, v)}
+                    >{v}</div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+
+        {campos.map(c => (
+          <div className="textarea-block" key={c.id}>
+            <p className="textarea-label">
+              💬 {c.label} {!c.obligatorio && <span className="optional">(opcional)</span>}
+            </p>
+            <textarea
+              placeholder={c.placeholder}
+              value={textAnswers[c.id] || ''}
+              onChange={e => setTextAnswer(c.id, e.target.value)}
+            />
+          </div>
+        ))}
+
+        {error && <p className="error-msg">{error}</p>}
+        <button className="submit-btn" onClick={handleSubmit} disabled={loading}>
+          {loading ? 'Enviando...' : 'Enviar respuestas'}
+        </button>
       </div>
-
-      {error && <p className="error-msg">{error}</p>}
-      <button className="submit-btn" onClick={handleSubmit} disabled={loading}>
-        {loading ? 'Enviando...' : 'Enviar respuestas'}
-      </button>
-    </div>
+    </>
   )
 }
