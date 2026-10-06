@@ -49,10 +49,8 @@ export default function AdminPage() {
   const [formCampoOrden, setFormCampoOrden] = useState('')
   const [formCampoObligatorio, setFormCampoObligatorio] = useState(false)
 
-  const adminPassword = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'dm2025'
-
-  const handleLogin = () => {
-    if (password === adminPassword) { setAuthed(true); setLoginError(false) }
+  const handleLogin = async () => {
+    if ((await fetch("/api/admin-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: password }) })).ok) { setAuthed(true); setLoginError(false) }
     else setLoginError(true)
   }
 
